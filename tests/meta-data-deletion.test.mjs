@@ -565,6 +565,13 @@ test("SQL Static Validation V5: Migration script contains exact function signatu
   assert.ok(sql.includes("AS RESTRICTIVE"));
   assert.ok(sql.includes("FORCE ROW LEVEL SECURITY"));
 
+  // Check extensions search path and postgres ownership
+  assert.ok(sql.includes("SET search_path = public, extensions;"));
+  assert.ok(sql.includes("OWNER TO postgres;"));
+
+  // Check empty identity protection
+  assert.ok(sql.includes("length(trim(user_id)) = 0"));
+
   // Check zero DELETE statements on data rows
   assert.ok(!sql.includes("DELETE FROM public.meta_data_deletion_requests"));
 });
