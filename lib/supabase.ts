@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import crypto from "crypto";
+import { isAuthorizedAdminEmail } from "./adminAccess";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "") || "";
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
@@ -9,13 +10,6 @@ const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() || "
 // Singleton client instance for server-side operations
 let supabaseServerClient: SupabaseClient | null = null;
 let supabasePublicClient: SupabaseClient | null = null;
-
-const LEGACY_ADMIN_EMAILS = [
-  "admin@elvaveo.com",
-  "elvatechnologies01@gmail.com",
-  "syedhussainali@elvaveo.com",
-  "founder@elvaveo.ai",
-];
 
 export function getSupabaseClient(): SupabaseClient | null {
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
@@ -49,18 +43,6 @@ export function getSupabasePublicClient(): SupabaseClient | null {
     });
   }
   return supabasePublicClient;
-}
-
-function isAuthorizedAdminEmail(email: string): boolean {
-  const configuredEmails = [
-    process.env.ADMIN_EMAIL,
-    ...(process.env.ADMIN_ALLOWED_EMAILS || "").split(","),
-    ...LEGACY_ADMIN_EMAILS,
-  ]
-    .map((value) => value?.trim().toLowerCase())
-    .filter((value): value is string => Boolean(value));
-
-  return configuredEmails.includes(email);
 }
 
 export interface AdminVerifyResult {
@@ -104,6 +86,16 @@ export async function verifyAdminWithSupabase(
     };
   }
 
+  if (!isAuthorizedAdminEmail(email)) {
+    return {
+      success: false,
+      source: "supabase_auth",
+      email,
+      role: "none",
+      error: "Administrator credentials were not accepted.",
+    };
+  }
+
   const supabase = getSupabaseClient();
   if (!supabase) {
     return {
@@ -123,12 +115,7 @@ export async function verifyAdminWithSupabase(
 
     if (!authError && authData.user) {
       const metadataRole = authData.user.app_metadata?.role;
-      const role =
-        metadataRole === "superadmin"
-          ? "superadmin"
-          : metadataRole === "admin" || isAuthorizedAdminEmail(email)
-            ? "admin"
-            : null;
+      const role = metadataRole === "superadmin" ? "superadmin" : "admin";
 
       if (role) {
         await logSecurityEvent("admin_login_success", email, clientIp, {

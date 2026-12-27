@@ -15,6 +15,7 @@ import {
   Activity,
 } from "lucide-react";
 import { BRAND_LOGO, SITE_NAME } from "@/lib/constants";
+import { SOLE_ADMIN_EMAIL } from "@/lib/adminAccess";
 
 interface AdminLoginPageProps {
   onUnlock: () => void;
@@ -22,7 +23,7 @@ interface AdminLoginPageProps {
 
 export default function AdminLoginPage({ onUnlock }: AdminLoginPageProps) {
   // Login Form States (Single-Step Direct Login)
-  const [adminEmail, setAdminEmail] = useState("admin@elvaveo.com");
+  const [adminEmail, setAdminEmail] = useState(SOLE_ADMIN_EMAIL);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState("");
@@ -192,7 +193,7 @@ export default function AdminLoginPage({ onUnlock }: AdminLoginPageProps) {
                   type="email"
                   required
                   autoFocus
-                  placeholder="admin@elvaveo.com"
+                  placeholder={SOLE_ADMIN_EMAIL}
                   value={adminEmail}
                   onChange={(e) => {
                     setAdminEmail(e.target.value);

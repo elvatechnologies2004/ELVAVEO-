@@ -4,13 +4,14 @@ import { useState } from "react";
 import Image from "next/image";
 import { AlertCircle, Eye, EyeOff, Lock, RefreshCw, ShieldCheck } from "lucide-react";
 import { BRAND_LOGO, SITE_NAME } from "@/lib/constants";
+import { SOLE_ADMIN_EMAIL } from "@/lib/adminAccess";
 
 interface AdminAuthModalProps {
   onUnlock: () => void;
 }
 
 export default function AdminAuthModal({ onUnlock }: AdminAuthModalProps) {
-  const [adminUser, setAdminUser] = useState("admin@elvaveo.com");
+  const [adminUser, setAdminUser] = useState(SOLE_ADMIN_EMAIL);
   const [passcode, setPasscode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");

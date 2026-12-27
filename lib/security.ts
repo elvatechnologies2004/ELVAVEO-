@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
+import { isAuthorizedAdminEmail } from "./adminAccess";
 
 export const ADMIN_COOKIE_NAME = "elvaveo_admin_token";
 
@@ -191,7 +192,7 @@ export async function requireAdminAuth(request: Request): Promise<
   }
 
   const session = verifySessionToken(token);
-  if (!session) {
+  if (!session || !isAuthorizedAdminEmail(session.user)) {
     return {
       authenticated: false,
       errorResponse: NextResponse.json(

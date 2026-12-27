@@ -12,23 +12,7 @@ import {
   logSecurityEvent,
   verifyAdminWithSupabase,
 } from "@/lib/supabase";
-import { z } from "zod";
-
-const AuthActionSchema = z.discriminatedUnion("action", [
-  z.object({
-    action: z.literal("login"),
-    email: z.string().trim().email().optional(),
-    passcode: z.string().min(1, "Passcode is required").max(100),
-  }),
-  z.object({
-    action: z.literal("login_step1"),
-    email: z.string().trim().email().optional(),
-    passcode: z.string().min(1, "Passcode is required").max(100),
-  }),
-  z.object({
-    action: z.literal("logout"),
-  }),
-]);
+import { AuthActionSchema } from "@/lib/adminAuthValidation";
 
 /**
  * GET: Check admin authentication status server-side
@@ -118,13 +102,6 @@ export async function POST(request: Request) {
           code: "AUTH_CONFIGURATION_MISSING",
         },
         { status: 503, headers: { "Cache-Control": "no-store" } }
-      );
-    }
-
-    if (!data.email) {
-      return NextResponse.json(
-        { success: false, error: "Administrator email is required." },
-        { status: 400 }
       );
     }
 
