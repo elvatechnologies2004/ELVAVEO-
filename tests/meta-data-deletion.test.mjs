@@ -1,6 +1,23 @@
-import test from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+const testDataDir = await mkdtemp(path.join(os.tmpdir(), "elvaveo-meta-deletion-data-"));
+const testTmpDir = await mkdtemp(path.join(os.tmpdir(), "elvaveo-meta-deletion-tmp-"));
+process.env.META_DELETION_DATA_DIR = testDataDir;
+process.env.META_DELETION_TMP_DIR = testTmpDir;
+process.env.NEXT_PUBLIC_SUPABASE_URL = "";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "";
+
+after(async () => {
+  await Promise.all([
+    rm(testDataDir, { recursive: true, force: true }),
+    rm(testTmpDir, { recursive: true, force: true }),
+  ]);
+});
 
 const {
   parseAndVerifyMetaSignedRequest,
@@ -498,9 +515,15 @@ test("Migration Integrity Simulation: Aborts with error if a row cannot be safel
   const mockRowsWithInvalid = [
     { id: 1, user_id: "meta_user_1", user_id_hash: null },
     { id: 2, user_id: "meta_user_2", user_id_hash: "corrupted_short_hash" },
+    { id: 3, user_id: "   ", user_id_hash: null },
   ];
 
   function runSimulatedMigration(rows) {
+    const blankIdentities = rows.filter((row) => row.user_id !== null && row.user_id.trim() === "");
+    if (blankIdentities.length > 0) {
+      throw new Error(`MIGRATION ABORTED: ${blankIdentities.length} row(s) have blank user_id values.`);
+    }
+
     // Attempt backfill
     for (const row of rows) {
       if (row.user_id && !row.user_id_hash) {
@@ -522,6 +545,7 @@ test("Migration Integrity Simulation: Aborts with error if a row cannot be safel
   );
   // Verify that raw user_id was NOT expunged because migration aborted
   assert.equal(mockRowsWithInvalid[1].user_id, "meta_user_2");
+  assert.equal(mockRowsWithInvalid[2].user_id, "   ");
 });
 
 test("SQL Static Validation V5: Migration script contains exact function signatures, fencing, and table grants", async () => {
@@ -529,6 +553,9 @@ test("SQL Static Validation V5: Migration script contains exact function signatu
   const path = await import("node:path");
   const migrationPath = path.join(process.cwd(), "supabase", "migrations", "20261114_meta_data_deletion_hardening.sql");
   const sql = await fs.readFile(migrationPath, "utf-8");
+
+  assert.ok(sql.includes("trim(user_id) = ''"));
+  assert.ok(sql.includes("blank user_id values"));
 
   // Check RPC signatures with claim_token and renew
   assert.ok(
@@ -565,12 +592,8 @@ test("SQL Static Validation V5: Migration script contains exact function signatu
   assert.ok(sql.includes("AS RESTRICTIVE"));
   assert.ok(sql.includes("FORCE ROW LEVEL SECURITY"));
 
-  // Check extensions search path and postgres ownership
   assert.ok(sql.includes("SET search_path = public, extensions;"));
   assert.ok(sql.includes("OWNER TO postgres;"));
-
-  // Check empty identity protection
-  assert.ok(sql.includes("length(trim(user_id)) = 0"));
 
   // Check zero DELETE statements on data rows
   assert.ok(!sql.includes("DELETE FROM public.meta_data_deletion_requests"));

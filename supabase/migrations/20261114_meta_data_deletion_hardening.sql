@@ -1,6 +1,5 @@
 BEGIN;
 
--- Ensure public and extensions are on the migration search path
 SET search_path = public, extensions;
 
 -- ============================================================================
@@ -42,33 +41,36 @@ ALTER COLUMN completed_at DROP NOT NULL;
 -- 3. MIGRATION ORDERING: BACKFILL FIRST, VERIFY STRICTLY, THEN EXPUNGE & ALTER
 -- ============================================================================
 
--- Step A: Backfill user_id_hash and hash_version for existing valid rows where user_id is present
+-- Refuse whitespace-only identities before trim() could hash them as the same empty value.
+DO $$
+DECLARE
+    v_empty_identity_count INT;
+BEGIN
+    SELECT COUNT(*) INTO v_empty_identity_count
+    FROM public.meta_data_deletion_requests
+    WHERE user_id IS NOT NULL AND trim(user_id) = '';
+
+    IF v_empty_identity_count > 0 THEN
+        RAISE EXCEPTION 'MIGRATION ABORTED: % row(s) have blank user_id values. Raw user IDs cannot be removed safely.', v_empty_identity_count;
+    END IF;
+END $$;
+
+-- Step A: Backfill user_id_hash and hash_version for existing rows where user_id is present
 UPDATE public.meta_data_deletion_requests
 SET user_id_hash = encode(digest(trim(user_id), 'sha256'), 'hex'),
     hash_version = COALESCE(hash_version, 'v1-sha256')
-WHERE user_id_hash IS NULL 
-  AND user_id IS NOT NULL 
+WHERE user_id_hash IS NULL
+  AND user_id IS NOT NULL
   AND length(trim(user_id)) > 0;
 
 -- Step B: STRICT INTEGRITY VERIFICATION
--- 1. Check for invalid, empty, or whitespace-only user_ids. Abort immediately if found.
--- 2. Verify every existing row with non-null user_id has a valid, non-null, 64-char hex hash.
+-- Verify every existing row with non-null user_id has a valid, non-null, 64-char hex hash.
 -- If any row fails, abort the transaction with an explicit error. Never silently discard identities.
 DO $$
 DECLARE
-    v_empty_count INT;
     v_unhashed_count INT;
     v_invalid_hash_count INT;
 BEGIN
-    -- Check for empty or whitespace-only user IDs
-    SELECT COUNT(*) INTO v_empty_count
-    FROM public.meta_data_deletion_requests
-    WHERE user_id IS NOT NULL AND length(trim(user_id)) = 0;
-
-    IF v_empty_count > 0 THEN
-        RAISE EXCEPTION 'MIGRATION ABORTED: % row(s) contain empty or whitespace-only user_id. Cannot safely hash or expunge invalid identities.', v_empty_count;
-    END IF;
-
     SELECT COUNT(*) INTO v_unhashed_count
     FROM public.meta_data_deletion_requests
     WHERE user_id IS NOT NULL AND user_id_hash IS NULL;
@@ -423,8 +425,7 @@ WITH CHECK (false);
 
 -- ============================================================================
 -- 10. RPC FUNCTION OWNERSHIP & PERMISSIONS (Exact signature verification)
--- Ensures functions are owned by postgres superuser, strictly grants execution only 
--- to service_role, and fully revokes execution from PUBLIC, anon, authenticated.
+-- Ensures functions are owned by postgres and grants execution only to service_role.
 -- ============================================================================
 ALTER FUNCTION public.claim_meta_data_deletion(character varying, character varying, character varying, character varying[], character varying, integer, jsonb) OWNER TO postgres;
 REVOKE ALL ON FUNCTION public.claim_meta_data_deletion(character varying, character varying, character varying, character varying[], character varying, integer, jsonb) FROM PUBLIC, anon, authenticated;

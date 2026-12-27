@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { BRAND_LOGO, SITE_NAME } from "@/lib/constants";
+import { usePathname } from "next/navigation";
 
 export type AdminTab =
   | "overview"
@@ -42,6 +43,7 @@ export default function AdminSidebar({
   onCloseMobile,
   onLock,
 }: AdminSidebarProps) {
+  const pathname = usePathname();
   const navItems: {
     id: AdminTab;
     label: string;
@@ -57,7 +59,7 @@ export default function AdminSidebar({
     },
     { id: "products", label: "Products & SaaS", icon: Layers },
     { id: "team", label: "Team Members", icon: Users },
-    { id: "projects", label: "Portfolio Projects", icon: Briefcase },
+    { id: "projects", label: "Product Showcase", icon: Briefcase },
     { id: "privacy", label: "Privacy Policy", icon: Shield },
     { id: "settings", label: "System & Settings", icon: Settings },
   ];
@@ -146,6 +148,22 @@ export default function AdminSidebar({
               </button>
             );
           })}
+
+          <Link
+            href="/admin/portfolio"
+            onClick={onCloseMobile}
+            aria-current={pathname.startsWith("/admin/portfolio") ? "page" : undefined}
+            className={`group flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-[14px] font-semibold transition-all ${
+              pathname.startsWith("/admin/portfolio")
+                ? "bg-gradient-to-r from-blue to-cyan text-white shadow-[0_8px_20px_-6px_rgba(37,99,255,0.45)]"
+                : "text-navy/80 hover:bg-blue/5 hover:text-blue"
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <Briefcase size={18} className={pathname.startsWith("/admin/portfolio") ? "text-white" : "text-blue/70 group-hover:text-blue"} />
+              Portfolio Management
+            </span>
+          </Link>
 
           <div className="pt-6">
             <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-muted">

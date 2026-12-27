@@ -57,7 +57,8 @@ export const APP_ROUTES: readonly AppRoute[] = [
   { path: "/about", label: "About", priority: 0.8, changeFrequency: "monthly" },
   { path: "/services", label: "Services", priority: 0.9, changeFrequency: "monthly" },
   { path: "/products", label: "Products", priority: 0.9, changeFrequency: "monthly" },
-  { path: "/projects", label: "Projects", priority: 0.7, changeFrequency: "monthly" },
+  { path: "/portfolio", label: "Portfolio", priority: 0.8, changeFrequency: "weekly" },
+  { path: "/projects", label: "Projects", priority: 0.7, changeFrequency: "monthly", hiddenFromNav: true },
   { path: "/privacy-policy", label: "Privacy Policy", priority: 0.5, changeFrequency: "yearly", hiddenFromNav: true },
   { path: "/contact", label: "Contact", priority: 0.8, changeFrequency: "yearly" },
 ] as const;

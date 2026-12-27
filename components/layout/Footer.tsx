@@ -51,7 +51,7 @@ export default function Footer() {
                   width={126}
                   height={46}
                   sizes="126px"
-                  className="h-[46px] w-auto object-contain"
+                  className="h-[46px] w-[126px] object-contain"
                 />
               </Link>
               <p className="mt-3 max-w-[300px] text-[13px] leading-relaxed text-muted">

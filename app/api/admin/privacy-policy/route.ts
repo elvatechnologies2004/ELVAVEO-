@@ -77,46 +77,85 @@ export async function POST(request: Request) {
             p_actor: auth.user,
             p_ip_address: ipAddress,
           });
-          if (!error && data) {
-            versionIdToReturn = data;
+          if (error) {
+            console.error("[privacy-policy] Restore RPC failed:", error);
+            return NextResponse.json(
+              { success: false, error: "Could not restore the policy version from the database." },
+              { status: 503 }
+            );
           }
+          if (!data) return NextResponse.json({ success: false, error: "Policy version was not found." }, { status: 404 });
+          versionIdToReturn = data;
         } else {
           const sanitizedContent = sanitizePrivacyPolicyContent(content);
-          if (sanitizedContent) {
-            const { data: savedVersionId, error: saveError } = await supabase.rpc(
-              "save_privacy_policy_draft",
-              {
-                p_title: title,
-                p_summary: summary,
-                p_content: sanitizedContent,
-                p_actor: auth.user,
-                p_ip_address: ipAddress,
-                p_version_id: versionId ?? null,
-              }
+          if (!sanitizedContent) {
+            return NextResponse.json(
+              { success: false, error: "Privacy policy content cannot be empty." },
+              { status: 400 }
             );
-            if (!saveError && savedVersionId) {
-              versionIdToReturn = savedVersionId;
-              if (action === "publish") {
-                const { error: pubErr } = await supabase.rpc("publish_privacy_policy_version", {
-                  p_version_id: savedVersionId,
-                  p_actor: auth.user,
-                  p_ip_address: ipAddress,
-                });
-                if (pubErr) {
-                  console.warn("[privacy-policy] publish RPC error:", pubErr);
-                }
-              }
+          }
+
+          const { data: savedVersionId, error: saveError } = await supabase.rpc(
+            "save_privacy_policy_draft",
+            {
+              p_title: title,
+              p_summary: summary,
+              p_content: sanitizedContent,
+              p_actor: auth.user,
+              p_ip_address: ipAddress,
+              p_version_id: versionId ?? null,
+            }
+          );
+          if (saveError) {
+            console.error("[privacy-policy] Save RPC failed:", saveError);
+            return NextResponse.json(
+              { success: false, error: "Could not save the policy to the database." },
+              { status: 503 }
+            );
+          }
+          if (!savedVersionId) {
+            return NextResponse.json(
+              { success: false, error: "The database did not return a saved policy version." },
+              { status: 503 }
+            );
+          }
+          versionIdToReturn = savedVersionId;
+          if (action === "publish") {
+            const { error: pubErr } = await supabase.rpc("publish_privacy_policy_version", {
+              p_version_id: savedVersionId,
+              p_actor: auth.user,
+              p_ip_address: ipAddress,
+            });
+            if (pubErr) {
+              console.error("[privacy-policy] Publish RPC failed after draft save:", pubErr);
+              return NextResponse.json(
+                {
+                  success: false,
+                  error: "The draft was saved, but publication failed. Retry publishing this saved draft.",
+                  versionId: savedVersionId,
+                },
+                { status: 503 }
+              );
             }
           }
         }
       } catch (rpcErr) {
-        console.warn("[privacy-policy] Supabase RPC not available, using storage fallback:", rpcErr);
+        console.error("[privacy-policy] Supabase RPC failed:", rpcErr);
+        return NextResponse.json(
+          { success: false, error: "Privacy policy database operations are unavailable." },
+          { status: 503 }
+        );
       }
     }
 
-    // Fallback: If Supabase RPC was not available or failed
-    if (!versionIdToReturn) {
-      const sanitizedContent = sanitizePrivacyPolicyContent(content) || content;
+    if (!supabase) {
+      const sanitizedContent = sanitizePrivacyPolicyContent(content);
+      if (action !== "restore" && !sanitizedContent) {
+        return NextResponse.json(
+          { success: false, error: "Privacy policy content cannot be empty." },
+          { status: 400 }
+        );
+      }
       const fallbackResult = await savePrivacyPolicyFallback({
         action,
         title,

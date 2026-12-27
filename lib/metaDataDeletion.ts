@@ -42,9 +42,11 @@ export interface MetaDeletionGetResponse {
   body: string | Record<string, unknown>;
 }
 
-const DATA_DIR = path.join(process.cwd(), "data");
+const DATA_DIR =
+  process.env.META_DELETION_DATA_DIR?.trim() || path.join(process.cwd(), "data");
 const DELETIONS_FILE = path.join(DATA_DIR, "meta-deletion-requests.json");
-const TMP_DIR = path.join(os.tmpdir(), "elvaveo_store");
+const TMP_DIR =
+  process.env.META_DELETION_TMP_DIR?.trim() || path.join(os.tmpdir(), "elvaveo_store");
 const TMP_DELETIONS_FILE = path.join(TMP_DIR, "meta-deletion-requests.json");
 
 let memoryDeletionsCache: MetaDeletionRecord[] | null = null;
@@ -656,17 +658,22 @@ async function executeScopedSocialMediaDeletion(
 }> {
   const deletedEntities: string[] = [];
 
-  const userCachePath = path.join(TMP_DIR, `meta_user_${userId}.json`);
-  try {
-    await fs.unlink(userCachePath);
-    deletedEntities.push("user_session_cache");
-  } catch {}
+  const userCachePaths = [
+    path.join(TMP_DIR, `meta_user_${hashUserId(userId)}.json`),
+    ...(/^[A-Za-z0-9_-]+$/.test(userId)
+      ? [path.join(TMP_DIR, `meta_user_${userId}.json`)]
+      : []),
+  ];
+  for (const userCachePath of userCachePaths) {
+    try {
+      await fs.unlink(userCachePath);
+      deletedEntities.push("user_session_cache");
+    } catch {}
+  }
 
   if (isTest) {
     deletedEntities.push("test_fixture_session");
-    console.log(
-      `[meta_data_deletion] Non-destructive test deletion executed for test identity: ${userId}. Production customer data untouched.`
-    );
+    console.log("[meta_data_deletion] Non-destructive test deletion executed. Production customer data untouched.");
     return { deletedEntities };
   }
 
@@ -711,7 +718,7 @@ async function executeScopedSocialMediaDeletion(
   }
 
   console.log(
-    `[meta_data_deletion] Scoped data deletion executed for Meta user_id: ${userId}. Deleted items: ${deletedEntities.join(", ")}. Core ELVAVEO user and admin data preserved.`
+    `[meta_data_deletion] Scoped data deletion executed. Deleted items: ${deletedEntities.join(", ")}. Core ELVAVEO user and admin data preserved.`
   );
 
   return { deletedEntities };
@@ -801,7 +808,7 @@ export async function recordAndExecuteMetaDeletion(
       // If another instance already completed it or holds an active unexpired lease, yield
       if (!activeClaim.claimed) {
         console.log(
-          `[meta_data_deletion] DB Claim returned claimed=false (${activeClaim.reason}) for user hash ${primaryHashInfo.hash.substring(0, 8)}... Confirmation code: ${activeClaim.confirmation_code}`
+          `[meta_data_deletion] DB Claim returned claimed=false (${activeClaim.reason}) for user hash ${primaryHashInfo.hash.substring(0, 8)}...`
         );
         const dbRecord: MetaDeletionRecord = {
           confirmationCode: activeClaim.confirmation_code,
@@ -931,7 +938,7 @@ export async function recordAndExecuteMetaDeletion(
 
       // 3. Status is pending, failed, or lease expired -> reclaim lease with fresh claimToken and retry!
       console.log(
-        `[meta_data_deletion] Reclaiming lease for uncompleted request ${existing.confirmationCode} (status: ${existing.status}).`
+        `[meta_data_deletion] Reclaiming lease for uncompleted request (status: ${existing.status}).`
       );
       existing.status = "processing";
       existing.lockedUntil = new Date(nowMs + 5 * 60 * 1000).toISOString();
@@ -1010,7 +1017,7 @@ export async function recordAndExecuteMetaDeletion(
     await persistDeletionsToStore(records);
 
     console.log(
-      `[meta_data_deletion] Processed deletion for user hash ${primaryHashInfo.hash.substring(0, 8)}... with status ${status}. Confirmation code: ${activeConfirmationCode}`
+      `[meta_data_deletion] Processed deletion for user hash ${primaryHashInfo.hash.substring(0, 8)}... with status ${status}.`
     );
 
     return {
@@ -1213,9 +1220,7 @@ export async function handleMetaDataDeletionPost(
 
     const statusUrl = `${baseUrl}/api/meta/data-deletion?code=${encodeURIComponent(confirmationCode)}`;
 
-    console.log(
-      `[meta_data_deletion] Successfully processed data deletion for Meta user ${payload.userId}. Confirmation: ${confirmationCode}`
-    );
+    console.log("[meta_data_deletion] Successfully processed Meta data deletion request.");
 
     return {
       status: 200,

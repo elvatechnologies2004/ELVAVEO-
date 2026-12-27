@@ -3,6 +3,7 @@ import HeroSection from "@/components/HeroSection";
 import FeatureStrip from "@/components/FeatureStrip";
 import HighlightsStrip from "@/components/HighlightsStrip";
 import ProductsStrip from "@/components/ProductsStrip";
+import SelectedClientProjects from "@/components/portfolio/SelectedClientProjects";
 import MetricsStrip from "@/components/MetricsStrip";
 import CTASection from "@/components/CTASection";
 import TrustFAQSection from "@/components/TrustFAQSection";
@@ -18,6 +19,7 @@ export default function Home() {
           <FeatureStrip />
           <HighlightsStrip />
           <ProductsStrip />
+          <SelectedClientProjects />
           <MetricsStrip />
           <CTASection />
           <TrustFAQSection />
